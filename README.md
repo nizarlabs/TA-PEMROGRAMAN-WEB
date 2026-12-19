@@ -1,152 +1,139 @@
-# TA Pemrograman Web — Sistem Informasi Inventaris Barang
+# Sistem Informasi Inventaris Barang
 
-Aplikasi web untuk mengelola inventaris barang. Proyek dikembangkan bertahap sebagai Tugas Akhir mata kuliah Pemrograman Web.
+Aplikasi berbasis web untuk membantu pengelolaan data inventaris barang. Proyek ini dikembangkan secara bertahap sebagai Tugas Akhir mata kuliah Pemrograman Web.
 
-## Teknologi
+> **Status pengembangan:** Progress 1, 2, dan 3 telah diselesaikan. Riwayat, fitur, dan panduan setiap tahap tersedia di [DOKUMENTASI-PROGRESS.md](./DOKUMENTASI-PROGRESS.md).
 
-- Vue 3 + Vite — frontend
-- CSS murni — styling antarmuka
-- Hono — backend API
-- Cloudflare Workers + Wrangler — runtime backend
-- Cloudflare D1 — database SQLite terkelola
-- Drizzle ORM + Drizzle Kit — schema dan pembuatan migrasi database
+## Gambaran Proyek
 
-## Progress 2
+Sistem ini dikembangkan dengan pola frontend dan backend terpisah dalam satu repository. Pengembangan dilakukan bertahap pada project yang sama agar kode, database, dokumentasi, dan riwayat perubahan tetap terpusat.
 
-- Integrasi Cloudflare D1 dengan backend Hono.
-- Schema database `kategori` dan `barang` menggunakan Drizzle ORM.
-- API membaca kategori dan barang.
-- API tambah, lihat detail, edit, dan hapus barang.
-- Form CRUD pada dashboard.
-- Validasi kode barang, kategori, stok, dan kondisi.
+### Teknologi yang digunakan
 
-## Persyaratan
+| Bagian | Teknologi | Kegunaan |
+|---|---|---|
+| Frontend | Vue 3 + Vite | Antarmuka aplikasi |
+| Styling | CSS murni | Tampilan dan tata letak |
+| Backend | Hono | REST API |
+| Runtime | Cloudflare Workers + Wrangler | Menjalankan backend |
+| Database | Cloudflare D1 | Penyimpanan data berbasis SQLite |
+| ORM | Drizzle ORM + Drizzle Kit | Schema dan migrasi database |
 
-- Node.js 20.19+ atau 22.12+
-- npm
-- Akun Cloudflare
-- Visual Studio Code (disarankan)
+## Fitur yang sudah tersedia
 
-## 1. Instal dependensi
+- Dashboard inventaris barang.
+- Menampilkan daftar barang dan kategori.
+- Menambah, melihat detail, mengubah, dan menghapus data barang.
+- Penyimpanan data melalui Cloudflare D1.
+- Registrasi, login, pemeriksaan sesi, dan logout.
+- Hak akses berdasarkan peran **Admin** dan **Petugas**.
+- Pembatasan operasi tambah, ubah, dan hapus barang pada backend untuk akun Petugas.
 
-Jalankan dari folder utama proyek:
+## Menjalankan proyek di komputer lokal
+
+### 1. Persyaratan
+
+- Node.js 20.19+ atau 22.12+.
+- npm.
+- Visual Studio Code (disarankan).
+
+Akun Cloudflare diperlukan ketika akan mengelola database remote atau melakukan deployment.
+
+### 2. Instal dependensi
+
+Jalankan terminal dari folder utama repository:
 
 ```powershell
 npm install
 ```
 
-## 2. Login Cloudflare
+### 3. Siapkan database lokal
 
-```powershell
-npx wrangler login
-```
-
-Browser akan terbuka untuk meminta izin akun Cloudflare.
-
-## 3. Buat database D1
-
-```powershell
-npm run db:create
-```
-
-Wrangler akan membuat database bernama `inventaris-db` dan menambahkan binding `DB` ke `backend/wrangler.jsonc`.
-
-Setelah perintah selesai, buka `backend/wrangler.jsonc`. Di dalam objek database pada bagian `d1_databases`, pastikan terdapat properti berikut:
-
-```jsonc
-"migrations_dir": "drizzle"
-```
-
-Contoh bentuk konfigurasi (gunakan `database_id` yang benar-benar diberikan oleh Wrangler, jangan menyalin ID contoh):
-
-```jsonc
-"d1_databases": [
-  {
-    "binding": "DB",
-    "database_name": "inventaris-db",
-    "database_id": "ISI_DENGAN_ID_DARI_WRANGLER",
-    "migrations_dir": "drizzle"
-  }
-]
-```
-
-## 4. Buat migrasi dari schema Drizzle
-
-```powershell
-npm run db:generate
-```
-
-Perintah ini membaca `backend/src/db/schema.ts` dan menghasilkan file SQL migrasi di `backend/drizzle/`.
-
-## 5. Terapkan migrasi ke database lokal
+Jalankan migrasi yang sudah tersedia di repository:
 
 ```powershell
 npm run db:migrate:local
 ```
 
-Saat diminta konfirmasi, ketik `y` lalu Enter.
-
-## 6. Isi data awal (seed)
+Masukkan data awal kategori dan barang:
 
 ```powershell
 npm run db:seed:local
 ```
 
-Perintah ini memasukkan dua kategori dan lima contoh barang ke database lokal. `INSERT OR IGNORE` membuat seed aman dijalankan ulang tanpa menggandakan kode barang yang sama.
+Jika schema database diubah pada tahap pengembangan berikutnya, buat file migrasi baru dengan:
 
-## 7. Jalankan aplikasi
+```powershell
+npm run db:generate
+```
+
+### 4. Jalankan aplikasi
 
 ```powershell
 npm run dev
 ```
 
-Buka `http://localhost:5173`.
+Buka alamat berikut di browser:
 
-## Endpoint API
+- Frontend: http://localhost:5173
+- Backend API: http://localhost:8787
 
-| Method | Endpoint | Fungsi |
-|---|---|---|
-| GET | `/api/testing` | Memeriksa koneksi D1 |
-| GET | `/api/kategori` | Mengambil daftar kategori |
-| GET | `/api/barang` | Mengambil semua barang |
-| GET | `/api/barang/:id` | Mengambil detail barang |
-| POST | `/api/barang` | Menambahkan barang |
-| PUT | `/api/barang/:id` | Memperbarui barang |
-| DELETE | `/api/barang/:id` | Menghapus barang |
+Untuk menghentikan server, tekan `Ctrl + C` pada terminal.
 
-## Menerapkan migrasi ke database Cloudflare (remote)
+## Akun dan hak akses
 
-Setelah pengujian lokal berhasil, jalankan:
+Pendaftaran pertama pada database akan memperoleh peran **Admin**. Pendaftaran berikutnya memperoleh peran **Petugas**. Penetapan peran dilakukan oleh backend, bukan dipilih melalui form registrasi.
 
-```powershell
-npm run db:migrate:remote
-npm run db:seed:remote
-```
+| Hak akses | Admin | Petugas |
+|---|:---:|:---:|
+| Melihat data barang | Ya | Ya |
+| Melihat kategori | Ya | Ya |
+| Menambah barang | Ya | Tidak |
+| Mengubah barang | Ya | Tidak |
+| Menghapus barang | Ya | Tidak |
 
-Perintah remote mengubah database Cloudflare sungguhan. Jalankan hanya setelah memastikan akun dan database tujuan benar.
+**Catatan keamanan:** mekanisme Admin pada pendaftaran pertama ditujukan untuk bootstrap pengembangan. Sebelum aplikasi dibuka untuk penggunaan umum, proses registrasi perlu dibatasi melalui undangan/persetujuan Admin atau mekanisme setup Admin satu kali.
 
-## Struktur folder
+## Dokumentasi pengembangan
+
+Buka **[DOKUMENTASI-PROGRESS.md](./DOKUMENTASI-PROGRESS.md)** untuk melihat:
+
+- Rincian Progress 1, Progress 2, dan Progress 3.
+- Fitur dan perubahan pada setiap tahap.
+- Endpoint API.
+- Panduan migrasi dan pengujian database.
+- Pengujian autentikasi dan hak akses.
+- Riwayat commit dan arah pengembangan berikutnya.
+
+## Struktur repository
 
 ```text
 TA-PEMROGRAMAN-WEB/
 ├── backend/
-│   ├── drizzle/             # Migrasi SQL yang dihasilkan Drizzle Kit
-│   ├── seeds/seed.sql       # Data awal kategori dan barang
+│   ├── drizzle/              # File migrasi database
+│   ├── seeds/                # Data awal database
 │   ├── src/
-│   │   ├── db/schema.ts     # Schema Drizzle
-│   │   └── index.ts         # API Hono
-│   └── wrangler.jsonc       # Konfigurasi Cloudflare Workers + D1
+│   │   ├── db/               # Schema Drizzle
+│   │   ├── auth.ts            # Logika autentikasi
+│   │   └── index.ts           # API Hono
+│   └── wrangler.jsonc         # Konfigurasi Cloudflare
 ├── frontend/
 │   └── src/
-│       ├── services/api.js
+│       ├── services/          # Komunikasi dengan API
 │       ├── App.vue
 │       ├── main.js
 │       └── style.css
 ├── drizzle.config.ts
 ├── package.json
-└── README.md
+├── package-lock.json
+├── README.md
+└── DOKUMENTASI-PROGRESS.md
 ```
 
-## Catatan
+## Pengembangan berikutnya
 
-Progress 2 menggunakan database lokal D1 terlebih dahulu agar fitur dapat diuji sebelum perubahan diterapkan ke database remote. Jangan mengunggah folder `node_modules` atau data lokal `.wrangler` ke GitHub.
+Tahap selanjutnya adalah pengembangan transaksi barang masuk dan barang keluar, termasuk validasi jumlah dan pembaruan stok otomatis. Rincian tahap berikutnya akan dicatat dalam dokumen progres yang sama.
+
+---
+
+Dikembangkan sebagai proyek Tugas Akhir mata kuliah **Pemrograman Web**.
