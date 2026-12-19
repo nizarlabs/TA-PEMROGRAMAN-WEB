@@ -3,17 +3,9 @@ import { drizzle } from 'drizzle-orm/d1'
 import { asc, eq, sql } from 'drizzle-orm'
 import type { D1Database } from '@cloudflare/workers-types'
 import { barang, kategori } from './db/schema'
-
-type Bindings = {
-  DB: D1Database
-}
-
-type AppEnv = {
-  Bindings: Bindings
-}
+import { authRoutes, requireAdmin, requireAuth, type AppEnv } from './auth'
 
 type KondisiBarang = 'Baik' | 'Perlu Perbaikan' | 'Rusak'
-
 type BarangInput = {
   kode: string
   nama: string
@@ -28,9 +20,7 @@ const app = new Hono<AppEnv>()
 const kondisiValid: KondisiBarang[] = ['Baik', 'Perlu Perbaikan', 'Rusak']
 
 function parseBarangInput(value: unknown): { data?: BarangInput; error?: string } {
-  if (!value || typeof value !== 'object') {
-    return { error: 'Data barang tidak valid.' }
-  }
+  if (!value || typeof value !== 'object') return { error: 'Data barang tidak valid.' }
 
   const body = value as Record<string, unknown>
   const kode = typeof body.kode === 'string' ? body.kode.trim() : ''
@@ -44,52 +34,35 @@ function parseBarangInput(value: unknown): { data?: BarangInput; error?: string 
   if (!kode || !nama || !satuan || !lokasi) {
     return { error: 'Kode, nama, satuan, dan lokasi barang wajib diisi.' }
   }
-  if (!Number.isInteger(kategoriId) || kategoriId <= 0) {
-    return { error: 'Silakan pilih kategori barang.' }
-  }
-  if (!Number.isInteger(stok) || stok < 0) {
-    return { error: 'Stok harus berupa bilangan bulat dan tidak boleh negatif.' }
-  }
-  if (!kondisiValid.includes(kondisi as KondisiBarang)) {
-    return { error: 'Kondisi barang tidak valid.' }
-  }
+  if (!Number.isInteger(kategoriId) || kategoriId <= 0) return { error: 'Silakan pilih kategori barang.' }
+  if (!Number.isInteger(stok) || stok < 0) return { error: 'Stok harus berupa bilangan bulat dan tidak boleh negatif.' }
+  if (!kondisiValid.includes(kondisi as KondisiBarang)) return { error: 'Kondisi barang tidak valid.' }
 
-  return {
-    data: {
-      kode,
-      nama,
-      kategoriId,
-      stok,
-      satuan,
-      lokasi,
-      kondisi: kondisi as KondisiBarang,
-    },
-  }
+  return { data: { kode, nama, kategoriId, stok, satuan, lokasi, kondisi: kondisi as KondisiBarang } }
 }
 
 function createDb(binding: D1Database) {
   return drizzle(binding)
 }
 
+// Endpoint pemeriksaan kesehatan tetap publik agar koneksi Worker dapat dipantau.
 app.get('/api/testing', async (c) => {
   const db = createDb(c.env.DB)
   await db.run(sql`SELECT 1`)
-
-  return c.json({
-    success: true,
-    message: 'Backend Hono dan Cloudflare D1 berhasil terhubung!',
-  })
+  return c.json({ success: true, message: 'Backend Hono dan Cloudflare D1 berhasil terhubung!' })
 })
+
+// Semua endpoint data inventaris hanya dapat digunakan setelah login.
+app.route('/api/auth', authRoutes)
+app.use('/api/kategori', requireAuth)
+app.use('/api/kategori/*', requireAuth)
+app.use('/api/barang', requireAuth)
+app.use('/api/barang/*', requireAuth)
 
 app.get('/api/kategori', async (c) => {
   const db = createDb(c.env.DB)
   const data = await db.select().from(kategori).orderBy(asc(kategori.nama)).all()
-
-  return c.json({
-    success: true,
-    total: data.length,
-    data,
-  })
+  return c.json({ success: true, total: data.length, data })
 })
 
 app.get('/api/barang', async (c) => {
@@ -121,9 +94,7 @@ app.get('/api/barang', async (c) => {
 
 app.get('/api/barang/:id', async (c) => {
   const id = Number(c.req.param('id'))
-  if (!Number.isInteger(id) || id <= 0) {
-    return c.json({ success: false, message: 'ID barang tidak valid.' }, 400)
-  }
+  if (!Number.isInteger(id) || id <= 0) return c.json({ success: false, message: 'ID barang tidak valid.' }, 400)
 
   const db = createDb(c.env.DB)
   const data = await db
@@ -143,114 +114,66 @@ app.get('/api/barang/:id', async (c) => {
     .where(eq(barang.id, id))
     .get()
 
-  if (!data) {
-    return c.json({ success: false, message: 'Barang tidak ditemukan.' }, 404)
-  }
-
+  if (!data) return c.json({ success: false, message: 'Barang tidak ditemukan.' }, 404)
   return c.json({ success: true, data })
 })
 
-app.post('/api/barang', async (c) => {
+// Hanya Admin yang boleh mengubah master data barang.
+app.post('/api/barang', requireAdmin, async (c) => {
   const body = await c.req.json().catch(() => null)
   const parsed = parseBarangInput(body)
-  if (!parsed.data) {
-    return c.json({ success: false, message: parsed.error }, 400)
-  }
+  if (!parsed.data) return c.json({ success: false, message: parsed.error }, 400)
 
   const db = createDb(c.env.DB)
-  const kategoriAda = await db
-    .select({ id: kategori.id })
-    .from(kategori)
-    .where(eq(kategori.id, parsed.data.kategoriId))
-    .get()
+  const kategoriAda = await db.select({ id: kategori.id }).from(kategori)
+    .where(eq(kategori.id, parsed.data.kategoriId)).get()
+  if (!kategoriAda) return c.json({ success: false, message: 'Kategori barang tidak ditemukan.' }, 400)
 
-  if (!kategoriAda) {
-    return c.json({ success: false, message: 'Kategori barang tidak ditemukan.' }, 400)
-  }
-
-  const kodeAda = await db
-    .select({ id: barang.id })
-    .from(barang)
-    .where(eq(barang.kode, parsed.data.kode))
-    .get()
-
-  if (kodeAda) {
-    return c.json({ success: false, message: 'Kode barang sudah digunakan.' }, 409)
-  }
+  const kodeAda = await db.select({ id: barang.id }).from(barang)
+    .where(eq(barang.kode, parsed.data.kode)).get()
+  if (kodeAda) return c.json({ success: false, message: 'Kode barang sudah digunakan.' }, 409)
 
   const [created] = await db.insert(barang).values(parsed.data).returning()
-
-  return c.json(
-    {
-      success: true,
-      message: 'Barang berhasil ditambahkan.',
-      data: created,
-    },
-    201,
-  )
+  return c.json({ success: true, message: 'Barang berhasil ditambahkan.', data: created }, 201)
 })
 
-app.put('/api/barang/:id', async (c) => {
+app.put('/api/barang/:id', requireAdmin, async (c) => {
   const id = Number(c.req.param('id'))
-  if (!Number.isInteger(id) || id <= 0) {
-    return c.json({ success: false, message: 'ID barang tidak valid.' }, 400)
-  }
+  if (!Number.isInteger(id) || id <= 0) return c.json({ success: false, message: 'ID barang tidak valid.' }, 400)
 
   const body = await c.req.json().catch(() => null)
   const parsed = parseBarangInput(body)
-  if (!parsed.data) {
-    return c.json({ success: false, message: parsed.error }, 400)
-  }
+  if (!parsed.data) return c.json({ success: false, message: parsed.error }, 400)
 
   const db = createDb(c.env.DB)
   const existing = await db.select({ id: barang.id }).from(barang).where(eq(barang.id, id)).get()
-  if (!existing) {
-    return c.json({ success: false, message: 'Barang tidak ditemukan.' }, 404)
-  }
+  if (!existing) return c.json({ success: false, message: 'Barang tidak ditemukan.' }, 404)
 
-  const categoryExists = await db
-    .select({ id: kategori.id })
-    .from(kategori)
-    .where(eq(kategori.id, parsed.data.kategoriId))
-    .get()
-  if (!categoryExists) {
-    return c.json({ success: false, message: 'Kategori barang tidak ditemukan.' }, 400)
-  }
+  const categoryExists = await db.select({ id: kategori.id }).from(kategori)
+    .where(eq(kategori.id, parsed.data.kategoriId)).get()
+  if (!categoryExists) return c.json({ success: false, message: 'Kategori barang tidak ditemukan.' }, 400)
 
-  const duplicateCode = await db
-    .select({ id: barang.id })
-    .from(barang)
-    .where(eq(barang.kode, parsed.data.kode))
-    .get()
+  const duplicateCode = await db.select({ id: barang.id }).from(barang)
+    .where(eq(barang.kode, parsed.data.kode)).get()
   if (duplicateCode && duplicateCode.id !== id) {
     return c.json({ success: false, message: 'Kode barang sudah digunakan oleh barang lain.' }, 409)
   }
 
-  const [updated] = await db
-    .update(barang)
+  const [updated] = await db.update(barang)
     .set({ ...parsed.data, updatedAt: new Date() })
     .where(eq(barang.id, id))
     .returning()
 
-  return c.json({
-    success: true,
-    message: 'Data barang berhasil diperbarui.',
-    data: updated,
-  })
+  return c.json({ success: true, message: 'Data barang berhasil diperbarui.', data: updated })
 })
 
-app.delete('/api/barang/:id', async (c) => {
+app.delete('/api/barang/:id', requireAdmin, async (c) => {
   const id = Number(c.req.param('id'))
-  if (!Number.isInteger(id) || id <= 0) {
-    return c.json({ success: false, message: 'ID barang tidak valid.' }, 400)
-  }
+  if (!Number.isInteger(id) || id <= 0) return c.json({ success: false, message: 'ID barang tidak valid.' }, 400)
 
   const db = createDb(c.env.DB)
   const [deleted] = await db.delete(barang).where(eq(barang.id, id)).returning({ id: barang.id })
-
-  if (!deleted) {
-    return c.json({ success: false, message: 'Barang tidak ditemukan.' }, 404)
-  }
+  if (!deleted) return c.json({ success: false, message: 'Barang tidak ditemukan.' }, 404)
 
   return c.json({ success: true, message: 'Barang berhasil dihapus.' })
 })

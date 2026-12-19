@@ -1,3 +1,4 @@
+
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "sistem-inventaris-barang-api",
@@ -8,7 +9,7 @@
       "binding": "DB",
       "database_name": "inventaris-db",
       "database_id": "8e448e0a-c360-4f0b-a67f-8a3801653253",
-      "migrations_dir": "drizzle"
+      "migrations_dir": "drizzle",
     }
   ]
 }

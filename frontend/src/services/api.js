@@ -2,6 +2,7 @@ const API_URL = '/api'
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_URL}${path}`, {
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       ...options.headers,
@@ -20,6 +21,28 @@ async function request(path, options = {}) {
 
 export function checkApi() {
   return request('/testing')
+}
+
+export function getCurrentUser() {
+  return request('/auth/me')
+}
+
+export function login(payload) {
+  return request('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function register(payload) {
+  return request('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function logout() {
+  return request('/auth/logout', { method: 'POST' })
 }
 
 export function getKategori() {
