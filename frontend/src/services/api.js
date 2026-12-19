@@ -1,21 +1,51 @@
 const API_URL = '/api'
 
-export async function getBarang() {
-  const response = await fetch(`${API_URL}/barang`)
+async function request(path, options = {}) {
+  const response = await fetch(`${API_URL}${path}`, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+    ...options,
+  })
+
+  const result = await response.json().catch(() => null)
 
   if (!response.ok) {
-    throw new Error('Gagal mengambil data inventaris.')
+    throw new Error(result?.message || `Permintaan gagal (${response.status}).`)
   }
 
-  return response.json()
+  return result
 }
 
-export async function checkApi() {
-  const response = await fetch(`${API_URL}/testing`)
+export function checkApi() {
+  return request('/testing')
+}
 
-  if (!response.ok) {
-    throw new Error('Backend belum dapat dihubungi.')
-  }
+export function getKategori() {
+  return request('/kategori')
+}
 
-  return response.json()
+export function getBarang() {
+  return request('/barang')
+}
+
+export function createBarang(payload) {
+  return request('/barang', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateBarang(id, payload) {
+  return request(`/barang/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function deleteBarang(id) {
+  return request(`/barang/${id}`, {
+    method: 'DELETE',
+  })
 }

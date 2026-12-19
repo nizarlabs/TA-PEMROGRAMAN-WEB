@@ -1,6 +1,14 @@
 {
-  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "sistem-inventaris-barang-api",
   "main": "src/index.ts",
-  "compatibility_date": "2026-12-06"
+  "compatibility_date": "2026-12-15",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "inventaris-db",
+      "database_id": "8e448e0a-c360-4f0b-a67f-8a3801653253",
+      "migrations_dir": "drizzle"
+    }
+  ]
 }

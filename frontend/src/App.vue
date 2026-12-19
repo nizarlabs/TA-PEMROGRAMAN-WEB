@@ -1,12 +1,35 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { checkApi, getBarang } from './services/api'
+import { computed, onMounted, reactive, ref } from 'vue'
+import {
+  checkApi,
+  createBarang,
+  deleteBarang,
+  getBarang,
+  getKategori,
+  updateBarang,
+} from './services/api'
 
 const barang = ref([])
+const kategori = ref([])
 const statusApi = ref('Memeriksa koneksi...')
 const loading = ref(true)
 const errorMessage = ref('')
+const successMessage = ref('')
 const kataKunci = ref('')
+const modalTerbuka = ref(false)
+const sedangMenyimpan = ref(false)
+const modeForm = ref('tambah')
+const barangDiedit = ref(null)
+
+const form = reactive({
+  kode: '',
+  nama: '',
+  kategoriId: '',
+  stok: 0,
+  satuan: 'unit',
+  lokasi: '',
+  kondisi: 'Baik',
+})
 
 const totalJenis = computed(() => barang.value.length)
 const totalStok = computed(() => barang.value.reduce((total, item) => total + item.stok, 0))
@@ -17,19 +40,24 @@ const barangTampil = computed(() => {
 
   return barang.value.filter((item) =>
     [item.kode, item.nama, item.kategori, item.lokasi].some((value) =>
-      value.toLowerCase().includes(keyword),
+      String(value ?? '').toLowerCase().includes(keyword),
     ),
   )
 })
 
-async function muatData() {
-  loading.value = true
+async function muatData(tampilkanLoading = true) {
+  if (tampilkanLoading) loading.value = true
   errorMessage.value = ''
 
   try {
-    const [api, data] = await Promise.all([checkApi(), getBarang()])
+    const [api, dataBarang, dataKategori] = await Promise.all([
+      checkApi(),
+      getBarang(),
+      getKategori(),
+    ])
     statusApi.value = api.message
-    barang.value = data.data
+    barang.value = dataBarang.data
+    kategori.value = dataKategori.data
   } catch (error) {
     statusApi.value = 'Tidak terhubung'
     errorMessage.value = error.message || 'Terjadi kesalahan saat memuat data.'
@@ -38,7 +66,89 @@ async function muatData() {
   }
 }
 
-onMounted(muatData)
+function resetForm() {
+  Object.assign(form, {
+    kode: '',
+    nama: '',
+    kategoriId: kategori.value[0]?.id ?? '',
+    stok: 0,
+    satuan: 'unit',
+    lokasi: '',
+    kondisi: 'Baik',
+  })
+}
+
+function bukaTambah() {
+  modeForm.value = 'tambah'
+  barangDiedit.value = null
+  resetForm()
+  modalTerbuka.value = true
+}
+
+function bukaEdit(item) {
+  modeForm.value = 'edit'
+  barangDiedit.value = item.id
+  Object.assign(form, {
+    kode: item.kode,
+    nama: item.nama,
+    kategoriId: item.kategoriId,
+    stok: item.stok,
+    satuan: item.satuan,
+    lokasi: item.lokasi,
+    kondisi: item.kondisi,
+  })
+  modalTerbuka.value = true
+}
+
+function tutupModal() {
+  if (sedangMenyimpan.value) return
+  modalTerbuka.value = false
+}
+
+async function simpanBarang() {
+  successMessage.value = ''
+  sedangMenyimpan.value = true
+
+  const payload = {
+    ...form,
+    kategoriId: Number(form.kategoriId),
+    stok: Number(form.stok),
+  }
+
+  try {
+    if (modeForm.value === 'tambah') {
+      await createBarang(payload)
+      successMessage.value = 'Barang baru berhasil ditambahkan.'
+    } else {
+      await updateBarang(barangDiedit.value, payload)
+      successMessage.value = 'Data barang berhasil diperbarui.'
+    }
+
+    modalTerbuka.value = false
+    await muatData(false)
+  } catch (error) {
+    errorMessage.value = error.message || 'Gagal menyimpan data barang.'
+  } finally {
+    sedangMenyimpan.value = false
+  }
+}
+
+async function hapusBarang(item) {
+  const yakin = window.confirm(`Hapus barang ${item.nama} (${item.kode})?`)
+  if (!yakin) return
+
+  successMessage.value = ''
+  errorMessage.value = ''
+  try {
+    await deleteBarang(item.id)
+    successMessage.value = `Barang ${item.kode} berhasil dihapus.`
+    await muatData(false)
+  } catch (error) {
+    errorMessage.value = error.message || 'Gagal menghapus barang.'
+  }
+}
+
+onMounted(() => muatData())
 </script>
 
 <template>
@@ -53,8 +163,8 @@ onMounted(muatData)
       </div>
 
       <div class="nav-caption">MENU UTAMA</div>
-      <a class="nav-link active" href="#ringkasan"><span class="nav-icon">▦</span> Ringkasan</a>
-      <a class="nav-link" href="#daftar-barang"><span class="nav-icon">▤</span> Data Barang</a>
+      <a class="nav-link" href="#ringkasan"><span class="nav-icon">▦</span> Ringkasan</a>
+      <a class="nav-link active" href="#daftar-barang"><span class="nav-icon">▤</span> Data Barang</a>
       <a class="nav-link muted" href="#transaksi"><span class="nav-icon">⇄</span> Barang Masuk & Keluar</a>
       <a class="nav-link muted" href="#laporan"><span class="nav-icon">▥</span> Laporan</a>
 
@@ -62,7 +172,7 @@ onMounted(muatData)
         <div class="profile-avatar">A</div>
         <div class="profile-copy">
           <strong>Administrator</strong>
-          <span>Mode demonstrasi</span>
+          <span>Mode pengembangan</span>
         </div>
         <span class="profile-dots">•••</span>
       </div>
@@ -70,7 +180,7 @@ onMounted(muatData)
 
     <main class="main-content">
       <header class="topbar">
-        <div class="breadcrumb">Halaman <span>/</span> <strong>Ringkasan</strong></div>
+        <div class="breadcrumb">Halaman <span>/</span> <strong>Data Barang</strong></div>
         <div class="topbar-right">
           <span class="today-label">Sistem Informasi Inventaris Barang</span>
           <div class="topbar-avatar">A</div>
@@ -80,19 +190,22 @@ onMounted(muatData)
       <section id="ringkasan" class="page-content">
         <div class="page-heading">
           <div>
-            <p class="eyebrow">DASHBOARD</p>
-            <h1>Ringkasan Inventaris</h1>
-            <p class="subheading">Pantau data barang dan kondisi inventaris dalam satu tempat.</p>
+            <p class="eyebrow">PROGRESS 2 · DATABASE DAN CRUD</p>
+            <h1>Manajemen Inventaris</h1>
+            <p class="subheading">Kelola data barang yang tersimpan di Cloudflare D1.</p>
           </div>
-          <button class="refresh-button" type="button" :disabled="loading" @click="muatData">
+          <button class="refresh-button" type="button" :disabled="loading" @click="muatData()">
             <span>↻</span> Muat ulang
           </button>
         </div>
 
         <div class="connection-line">
           <span class="connection-dot" :class="{ offline: statusApi === 'Tidak terhubung' }"></span>
-          Koneksi backend: <strong>{{ statusApi }}</strong>
+          Koneksi database: <strong>{{ statusApi }}</strong>
         </div>
+
+        <div v-if="successMessage" class="notice success-notice">✓ {{ successMessage }}</div>
+        <div v-if="errorMessage" class="notice error-notice">{{ errorMessage }}</div>
 
         <div class="stats-grid">
           <article class="stat-card">
@@ -116,21 +229,20 @@ onMounted(muatData)
           <div class="panel-heading">
             <div>
               <h2>Data Inventaris Barang</h2>
-              <p>Contoh data sementara untuk pengujian koneksi API.</p>
+              <p>Data tersimpan di database Cloudflare D1.</p>
             </div>
-            <label class="search-box">
-              <span>⌕</span>
-              <input v-model="kataKunci" type="search" placeholder="Cari barang..." aria-label="Cari barang" />
-            </label>
+            <div class="panel-actions">
+              <label class="search-box">
+                <span>⌕</span>
+                <input v-model="kataKunci" type="search" placeholder="Cari barang..." aria-label="Cari barang" />
+              </label>
+              <button class="primary-button" type="button" @click="bukaTambah">＋ Tambah Barang</button>
+            </div>
           </div>
 
           <div v-if="loading" class="empty-state">Sedang memuat data barang...</div>
-          <div v-else-if="errorMessage" class="error-state">
-            <strong>Data belum dapat ditampilkan</strong>
-            <span>{{ errorMessage }}</span>
-            <button class="retry-button" type="button" @click="muatData">Coba lagi</button>
-          </div>
-          <div v-else-if="barangTampil.length === 0" class="empty-state">Barang tidak ditemukan.</div>
+          <div v-else-if="errorMessage && barang.length === 0" class="empty-state">Data belum dapat ditampilkan. Periksa koneksi database.</div>
+          <div v-else-if="barangTampil.length === 0" class="empty-state">Barang tidak ditemukan. Coba kata kunci lain atau tambahkan barang baru.</div>
           <div v-else class="table-wrap">
             <table>
               <thead>
@@ -141,6 +253,7 @@ onMounted(muatData)
                   <th>STOK</th>
                   <th>LOKASI</th>
                   <th>KONDISI</th>
+                  <th class="action-heading">AKSI</th>
                 </tr>
               </thead>
               <tbody>
@@ -150,16 +263,81 @@ onMounted(muatData)
                   <td>{{ item.kategori }}</td>
                   <td>{{ item.stok }} {{ item.satuan }}</td>
                   <td>{{ item.lokasi }}</td>
-                  <td><span class="condition" :class="item.kondisi === 'Baik' ? 'good' : 'warning'">{{ item.kondisi }}</span></td>
+                  <td><span class="condition" :class="item.kondisi === 'Baik' ? 'good' : item.kondisi === 'Rusak' ? 'bad' : 'warning'">{{ item.kondisi }}</span></td>
+                  <td class="row-actions">
+                    <button class="icon-button edit-button" type="button" title="Edit barang" @click="bukaEdit(item)">✎</button>
+                    <button class="icon-button delete-button" type="button" title="Hapus barang" @click="hapusBarang(item)">×</button>
+                  </td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <div v-if="!loading && !errorMessage" class="table-footer">Menampilkan {{ barangTampil.length }} dari {{ barang.length }} data dummy</div>
+          <div v-if="!loading && !errorMessage" class="table-footer">Menampilkan {{ barangTampil.length }} dari {{ barang.length }} data barang dari database.</div>
         </section>
 
-        <footer class="page-footer">© 2026 Sistem Informasi Inventaris Barang · Progress 1</footer>
+        <footer class="page-footer">© 2026 Sistem Informasi Inventaris Barang · Progress 2</footer>
       </section>
     </main>
+
+    <div v-if="modalTerbuka" class="modal-backdrop" @click.self="tutupModal">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-heading">
+          <div>
+            <p class="eyebrow">DATA INVENTARIS</p>
+            <h2 id="modal-title">{{ modeForm === 'tambah' ? 'Tambah Barang' : 'Edit Barang' }}</h2>
+            <p>Lengkapi informasi barang di bawah ini.</p>
+          </div>
+          <button class="modal-close" type="button" aria-label="Tutup" @click="tutupModal">×</button>
+        </div>
+
+        <form class="item-form" @submit.prevent="simpanBarang">
+          <div class="form-grid">
+            <label class="form-field">
+              <span>Kode Barang *</span>
+              <input v-model.trim="form.kode" required maxlength="30" placeholder="Contoh: INV-006" />
+            </label>
+            <label class="form-field">
+              <span>Nama Barang *</span>
+              <input v-model.trim="form.nama" required maxlength="120" placeholder="Masukkan nama barang" />
+            </label>
+            <label class="form-field">
+              <span>Kategori *</span>
+              <select v-model.number="form.kategoriId" required>
+                <option value="" disabled>Pilih kategori</option>
+                <option v-for="item in kategori" :key="item.id" :value="item.id">{{ item.nama }}</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Stok *</span>
+              <input v-model.number="form.stok" type="number" min="0" step="1" required />
+            </label>
+            <label class="form-field">
+              <span>Satuan *</span>
+              <input v-model.trim="form.satuan" required maxlength="20" placeholder="unit / buah" />
+            </label>
+            <label class="form-field">
+              <span>Lokasi *</span>
+              <input v-model.trim="form.lokasi" required maxlength="100" placeholder="Contoh: Ruang Administrasi" />
+            </label>
+            <label class="form-field form-field-full">
+              <span>Kondisi Barang *</span>
+              <select v-model="form.kondisi" required>
+                <option>Baik</option>
+                <option>Perlu Perbaikan</option>
+                <option>Rusak</option>
+              </select>
+            </label>
+          </div>
+
+          <p v-if="kategori.length === 0" class="form-hint">Belum ada kategori. Jalankan perintah seed database terlebih dahulu.</p>
+          <div class="modal-actions">
+            <button class="secondary-button" type="button" :disabled="sedangMenyimpan" @click="tutupModal">Batal</button>
+            <button class="primary-button" type="submit" :disabled="sedangMenyimpan || kategori.length === 0">
+              {{ sedangMenyimpan ? 'Menyimpan...' : modeForm === 'tambah' ? 'Simpan Barang' : 'Simpan Perubahan' }}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
   </div>
 </template>
